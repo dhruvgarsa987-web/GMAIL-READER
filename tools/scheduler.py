@@ -13,11 +13,10 @@ from datetime import datetime
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import (  # noqa: E402
     TMP_DIR,
-    digest_path_for,
     load_preferences,
     now_in_timezone,
-    save_digest,
 )
+from storage import save_digest, load_digest
 from gmail_fetch import fetch_emails, today_for_prefs  # noqa: E402
 from summarize import summarize_emails  # noqa: E402
 
@@ -35,7 +34,7 @@ logger = logging.getLogger("scheduler")
 def run_generation(prefs=None, day=None, force=False):
     """
     The core generation task. Returns the digest dict.
-    If force is False, skips if the file already exists.
+    If force is False, skips if the digest already exists.
     """
     if prefs is None:
         prefs = load_preferences()
@@ -43,11 +42,12 @@ def run_generation(prefs=None, day=None, force=False):
         day = today_for_prefs(prefs)
 
     date_str = day.isoformat()
-    path = digest_path_for(date_str)
 
-    if not force and os.path.isfile(path):
-        logger.info(f"Digest for {date_str} already exists. Skipping.")
-        return None
+    if not force:
+        existing = load_digest(date_str)
+        if existing:
+            logger.info(f"Digest for {date_str} already exists. Skipping.")
+            return None
 
     # Simple file-based lock
     os.makedirs(TMP_DIR, exist_ok=True)
@@ -80,7 +80,7 @@ def run_generation(prefs=None, day=None, force=False):
         }
 
         save_digest(digest)
-        logger.info(f"Digest saved to {path}")
+        logger.info(f"Digest saved for {date_str}")
         return digest
     except Exception as e:
         logger.exception(f"Generation failed: {e}")
@@ -109,8 +109,8 @@ def check_and_trigger():
 
     if now >= target_dt:
         # It's at or past the time. Do we have a digest for today?
-        path = digest_path_for(today.isoformat())
-        if not os.path.isfile(path):
+        existing = load_digest(today.isoformat())
+        if not existing:
             logger.info(f"It's {now.time()}, past {target_time_str}. Triggering digest.")
             try:
                 run_generation(prefs, today)

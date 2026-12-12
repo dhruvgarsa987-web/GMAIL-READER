@@ -14,6 +14,7 @@ from datetime import timedelta
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import ROOT, TMP_DIR, load_env, load_preferences, now_in_timezone  # noqa: E402
+from storage import save_token, load_token, connected as storage_connected
 
 SCOPES = ["https://www.googleapis.com/auth/gmail.readonly"]
 CATEGORY_MAP = {
@@ -78,7 +79,7 @@ def has_user_token():
 
 
 def connected():
-    return os.path.isfile(os.path.join(ROOT, "token.json"))
+    return storage_connected("gmail")
 
 
 def get_service(interactive=False):
@@ -92,13 +93,13 @@ def get_service(interactive=False):
             "Google API libraries are not installed. Run: python -m pip install -r requirements.txt"
         ) from exc
 
-    token_path = os.path.join(ROOT, "token.json")
+    creds_data = load_token("gmail")
     creds = None
-    if os.path.isfile(token_path):
+    if creds_data:
         try:
-            creds = Credentials.from_authorized_user_file(token_path, SCOPES)
+            creds = Credentials.from_authorized_user_info(creds_data, SCOPES)
         except Exception as exc:
-            raise GmailError(f"Saved token.json is unreadable ({exc}). Re-run: python tools/gmail_fetch.py --auth") from exc
+            raise GmailError(f"Saved token is unreadable ({exc}). Re-run: python tools/gmail_fetch.py --auth") from exc
 
     if creds and creds.valid:
         return build("gmail", "v1", credentials=creds)
@@ -106,6 +107,7 @@ def get_service(interactive=False):
     if creds and creds.expired and creds.refresh_token:
         try:
             creds.refresh(Request())
+            save_token("gmail", json.loads(creds.to_json()))
         except Exception as exc:
             raise GmailError(
                 f"Your saved Gmail connection expired and could not refresh ({exc}). "
@@ -129,8 +131,7 @@ def get_service(interactive=False):
         )
 
     if creds and creds.valid:
-        with open(token_path, "w", encoding="utf-8") as fh:
-            fh.write(creds.to_json())
+        save_token("gmail", json.loads(creds.to_json()))
         return build("gmail", "v1", credentials=creds)
     raise GmailError("Gmail authorization did not produce valid credentials. Re-run: python tools/gmail_fetch.py --auth")
 

@@ -1,0 +1,48 @@
+{
+  "version": 2,
+  "builds": [
+    {
+      "src": "api/*.py",
+      "use": "@vercel/python"
+    },
+    {
+      "src": "frontend/package.json",
+      "use": "@vercel/static-build",
+      "config": {
+        "distDir": "dist"
+      }
+    }
+  ],
+  "routes": [
+    {
+      "src": "/api/status",
+      "dest": "/api/status.py"
+    },
+    {
+      "src": "/api/prefs",
+      "dest": "/api/prefs.py"
+    },
+    {
+      "src": "/api/digest/run",
+      "dest": "/api/digest_run.py"
+    },
+    {
+      "src": "/api/digest",
+      "dest": "/api/digest.py"
+    },
+    {
+      "src": "/api/cron",
+      "dest": "/api/cron.py"
+    },
+    {
+      "src": "/(.*)",
+      "dest": "/frontend/$1"
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/cron",
+      "schedule": "0 20 * * *"
+    }
+  ]
+}
