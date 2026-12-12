@@ -15,6 +15,10 @@
   ],
   "routes": [
     {
+      "src": "/api/auth/callback",
+      "dest": "/api/auth_callback.py"
+    },
+    {
       "src": "/api/status",
       "dest": "/api/status.py"
     },
