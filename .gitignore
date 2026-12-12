@@ -1,0 +1,11 @@
+# .gitignore
+.env
+credentials.json
+client_secret*.json
+token.json
+data/digests/*.json
+.tmp/
+__pycache__/
+node_modules/
+dist/
+.DS_Store

@@ -1,0 +1,31 @@
+services:
+  # Backend API
+  - type: web
+    name: gmail-digest-api
+    env: python
+    plan: free
+    buildCommand: "pip install -r requirements.txt"
+    startCommand: "python tools/server.py"
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.0"
+      - key: PORT
+        value: "10000"
+      - key: GOOGLE_CREDENTIALS
+        sync: false
+    healthCheckPath: /api/status
+
+  # Frontend (Static Site)
+  - type: web
+    name: gmail-digest-frontend
+    env: static
+    plan: free
+    buildCommand: "cd frontend && npm install && npm run build"
+    staticPublishPath: "frontend/dist"
+    envVars:
+      - key: VITE_API_URL
+        value: https://gmail-digest-api.onrender.com
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
