@@ -31,16 +31,21 @@ class GmailError(RuntimeError):
 
 
 def find_credentials_file():
-    """Find Google OAuth credentials file.
+    """Find Google OAuth credentials file or configuration.
 
     Priority:
-    1. GOOGLE_CREDENTIALS env var - if it's a file path (Render secret file), read from there
-    2. credentials.json in project root
-    3. client_secret*.json in project root
+    1. Individual env vars (GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET) - Best for Vercel Hobby
+    2. GOOGLE_CREDENTIALS env var - if it's a file path or inline JSON
+    3. credentials.json in project root
+    4. client_secret*.json in project root
     """
     load_env()
-    candidates = []
 
+    # 1. Check for individual env vars first (Hobby plan friendly)
+    if os.environ.get("GOOGLE_CLIENT_ID") and os.environ.get("GOOGLE_CLIENT_SECRET"):
+        return "ENV_VARS"
+
+    candidates = []
     env_path = os.environ.get("GOOGLE_CREDENTIALS")
     if env_path:
         # If it's a file path (Render mounts secret files at /etc/secrets/...)
@@ -65,6 +70,10 @@ def find_credentials_file():
 
 
 def credentials_present():
+    """Check if Google OAuth credentials are available (file or env vars)."""
+    # Check individual env vars first (works on Hobby plan)
+    if os.environ.get("GOOGLE_CLIENT_ID") and os.environ.get("GOOGLE_CLIENT_SECRET"):
+        return True
     return find_credentials_file() is not None
 
 
@@ -107,7 +116,10 @@ def get_service(interactive=False):
     if creds and creds.expired and creds.refresh_token:
         try:
             creds.refresh(Request())
-            save_token("gmail", json.loads(creds.to_json()))
+            # Convert Credentials object back to JSON-serializable dict
+            # creds.to_json() returns a string, we need a dict for save_token
+            refreshed_data = json.loads(creds.to_json())
+            save_token("gmail", refreshed_data)
         except Exception as exc:
             raise GmailError(
                 f"Your saved Gmail connection expired and could not refresh ({exc}). "
@@ -116,24 +128,40 @@ def get_service(interactive=False):
     elif interactive:
         cred_path = find_credentials_file()
         if not cred_path:
-            raise GmailError(
-                "No Google credentials found. Download an OAuth client (Desktop app) from Google Cloud "
-                "Console and save it as credentials.json in the project folder."
-            )
-        from google_auth_oauthlib.flow import InstalledAppFlow
+            raise GmailError("No Google credentials found.")
 
-        flow = InstalledAppFlow.from_client_secrets_file(cred_path, SCOPES)
+        from google_auth_oauthlib.flow import InstalledAppFlow
+        if cred_path == "ENV_VARS":
+            config = {
+                "web": {
+                    "client_id": os.environ.get("GOOGLE_CLIENT_ID"),
+                    "client_secret": os.environ.get("GOOGLE_CLIENT_SECRET"),
+                    "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+                    "token_uri": "https://oauth2.googleapis.com/token",
+                    "project_id": os.environ.get("GOOGLE_PROJECT_ID", "gmail-digest-app")
+                }
+            }
+            flow = InstalledAppFlow.from_client_config(config, SCOPES)
+        else:
+            flow = InstalledAppFlow.from_client_secrets_file(cred_path, SCOPES)
         creds = flow.run_local_server(port=0)
     else:
+        # Check if we can build flow from config even if not interactive
+        # This is needed for the serverless callback
+        cred_path = find_credentials_file()
+        if not cred_path:
+            raise GmailError("Gmail is not connected yet and no credentials found.")
+
+        # If we have a token (above) it would have returned.
+        # If we reach here, we need to auth, but we can't be interactive.
         raise GmailError(
-            "Gmail is not connected yet. Run once in a terminal: python tools/gmail_fetch.py --auth "
-            "and approve access in your browser (your Gmail must be added as a Test User on the OAuth consent screen)."
+            "Gmail is not connected yet. Visit the app and click 'Connect Gmail' to authorize."
         )
 
     if creds and creds.valid:
         save_token("gmail", json.loads(creds.to_json()))
         return build("gmail", "v1", credentials=creds)
-    raise GmailError("Gmail authorization did not produce valid credentials. Re-run: python tools/gmail_fetch.py --auth")
+    raise GmailError("Gmail authorization failed.")
 
 
 def build_query(prefs, day):

@@ -12,9 +12,14 @@ from gmail_fetch import credentials_present
 class handler:
     def do_GET(self):
         load_env()
+        has_creds = credentials_present()
+        # Debug logging for Vercel logs
+        if not has_creds:
+             print("DEBUG: Google credentials not found. Checked env vars and files.")
+
         body = json.dumps({
             "status": "ok",
-            "has_google_credentials": credentials_present(),
+            "has_google_credentials": has_creds,
             "has_google_token": connected("gmail"),
             "has_anthropic_key": has_anthropic_credentials(),
             "summarizer_model": get_model(),
